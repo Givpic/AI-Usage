@@ -83,3 +83,18 @@ extension Profiles {
         all.filter { $0 <= i && service($0) == p }.count + ((p == .claude || p == .codex) ? 1 : 0))
   }
 }
+
+extension Provider {
+  var usesLogin: Bool { self == .gemini || self == .higgs }
+  func button(id: Int, auth: String?, connect: Bool, known: Bool) -> String? {
+    if id < 2 { return connect ? "연결" : nil }
+    if self == .custom { return nil }
+    if !usesLogin { return "실행" }
+    switch auth {
+    case "expired": return "다시 로그인"
+    case "required": return known ? "다시 로그인" : "로그인"
+    case "workspace": return known ? "다시 연결" : "로그인"
+    default: return nil
+    }
+  }
+}

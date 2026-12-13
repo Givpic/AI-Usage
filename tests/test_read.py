@@ -22,6 +22,8 @@ class UsageTests(unittest.TestCase):
             fake.touch()
             with patch.object(read, "home", root), patch.object(read, "base", root), patch.object(read.subprocess, "run") as run:
                 run.return_value.returncode = 1
+                run.return_value.stderr = b"not signed in"
+                run.return_value.stdout = b""
                 for i in ["2", "12"]:
                     read.agy(i)
                     self.assertEqual(run.call_args.kwargs["env"]["HOME"], str(root / ("profile" + i)))
@@ -74,3 +76,10 @@ class UsageTests(unittest.TestCase):
                 (path / "sample.jsonl").write_text(json.dumps(event))
                 self.assertEqual(read.service_action("codex:read:12")["rows"][0]["pct"], 77)
                 self.assertNotIn("rows", read.service_action("codex:read:13"))
+
+    def test_auth_errors(self):
+        from subprocess import CompletedProcess
+        for message, expected in [(b"not signed in", "required"), (b"Session expired", "expired"), (b"401", "expired"),
+                                  (b"No workspace selected", "workspace"), (b"connection timed out", None)]:
+            result = read.auth_error(CompletedProcess([], 1, b"", message))
+            self.assertEqual(result.get("auth"), expected)

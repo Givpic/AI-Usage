@@ -10,6 +10,7 @@ struct Report: Decodable {
   var at: Double?
   var msg: String?
   var connect: Bool?
+  var auth: String?
 }
 func fmt(_ date: Double) -> String {
   let f = DateFormatter()
@@ -56,10 +57,17 @@ class Reader: ObservableObject {
       dialog.addButton(withTitle: existing == nil ? "추가" : "저장")
       dialog.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"
       if existing != nil { dialog.addButton(withTitle: "목록에서 숨기기") }
+      if let id = existing, profiles.service(id).usesLogin {
+        dialog.addButton(withTitle: "계정 변경").isEnabled = !busy.contains(id)
+      }
       dialog.window.initialFirstResponder = field
       NSApp.activate(ignoringOtherApps: true)
       let choice = dialog.runModal()
-      if choice == .alertThirdButtonReturn, let id = existing {
+      if choice.rawValue == NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + 3,
+        let id = existing
+      {
+        read(id, "login")
+      } else if choice == .alertThirdButtonReturn, let id = existing {
         profiles.hide(id)
         ids = profiles.visible
         page = min(page, pages - 1)
@@ -117,6 +125,9 @@ class Reader: ObservableObject {
       } catch {}
       let value = result
       DispatchQueue.main.async {
+        if service.usesLogin && value.at != nil {
+          self.profiles.defaults.set(true, forKey: "connected.\(i)")
+        }
         self.data[i] = value
         self.busy.remove(i)
       }
@@ -170,13 +181,11 @@ struct Panel: View {
                 } else if let at = d.at {
                   Text(fmt(at) + " 기록").font(.caption).foregroundStyle(.secondary).fixedSize()
                 }
-                if (i > 1 && reader.profiles.service(i) != .custom) || d.connect == true {
-                  Button(
-                    i == 0
-                      ? "연결"
-                      : (reader.profiles.service(i) == .codex
-                        || reader.profiles.service(i) == .claude ? "실행" : "로그인")
-                  ) {
+                if let label = reader.profiles.service(i).button(
+                  id: i, auth: d.auth, connect: d.connect == true,
+                  known: reader.profiles.defaults.bool(forKey: "connected.\(i)"))
+                {
+                  Button(label) {
                     if i == 0 { confirm = true } else { reader.read(i, "login" + String(i)) }
                   }.controlSize(.small).disabled(reader.busy.contains(i))
                 }

@@ -83,6 +83,17 @@ def parse(raw):
             rows[idx]=(p,reset)
         if any(p!=None for p,t in rows):return encode(rows,time.time())
     return dict(msg='Gemini 한도 형식 확인 필요')
+def auth_error(result):
+    # Classify locally; never forward raw CLI errors or URLs to the UI.
+    message = str(result.stderr or b'', 'utf-8', 'replace').lower() + ' ' + str(result.stdout or b'', 'utf-8', 'replace').lower()
+    if re.search(r'(?:session|token|credentials?).{0,16}expired|invalid_grant|unauthorized|\b401\b', message):
+        return dict(auth='expired', msg='인증 만료 · 다시 로그인하세요')
+    if 'no workspace selected' in message:
+        return dict(auth='workspace', msg='워크스페이스 연결이 필요합니다')
+    if re.search(r'not signed in|not logged in|unauthenticated|no credentials|login required|auth login|agy login',message):
+        return dict(auth='required',msg='로그인이 필요합니다')
+    return dict(msg='일시적으로 조회할 수 없습니다 · 새로고침하세요')
+
 def agy(i,login=False):
     exe=next((str(p) for p in [home/'.gemini/bin/agy',Path('/opt/homebrew/bin/agy'),Path('/usr/local/bin/agy'),home/'.local/bin/agy'] if p.is_file()),None)
     if not exe:return dict(msg='Antigravity CLI 설치 필요')
@@ -96,11 +107,11 @@ def agy(i,login=False):
         subprocess.run(['/usr/bin/open','-a','Terminal',cmd],check=True)
         return dict(msg='로그인 후 새로고침하세요')
     def run(*args):
-        return subprocess.run([exe,*args],cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=45)
+        return subprocess.run([exe,*args],cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=45)
     status=run('login','--status')
-    if status.returncode:return dict(msg='Google 로그인 필요')
+    if status.returncode:return auth_error(status)
     result=run('usage','--json')
-    if result.returncode:return dict(msg='조회 실패 · 연결 확인')
+    if result.returncode:return auth_error(result)
     return parse(json.loads(result.stdout))
 def claude():
     config=json.loads(settings.read_text()) if settings.exists() else {}
@@ -169,8 +180,8 @@ def service_action(mode):
         cmd.chmod(0o700)
         subprocess.run(['/usr/bin/open','-a','Terminal',cmd],check=True)
         return dict(msg='터미널에서 계정을 연결한 뒤 새로고침하세요.')
-    r=subprocess.run([exe,'account','status','--json'],env=env,cwd=folder,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
-    if r.returncode:return dict(msg='Higgsfield 로그인 및 워크스페이스 선택 필요')
+    r=subprocess.run([exe,'account','status','--json'],env=env,cwd=folder,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=25)
+    if r.returncode:return auth_error(r)
     credits=higgs_balance(json.loads(r.stdout))
     if credits is None:return dict(msg='크레딧 형식 확인 필요')
     return dict(at=time.time(),msg='남은 크레딧  '+credits)

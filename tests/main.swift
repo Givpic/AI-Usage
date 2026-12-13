@@ -37,3 +37,13 @@ for provider in Provider.allCases {
   precondition(profiles.service(id) == provider)
 }
 print("Provider persistence passed")
+for provider in [Provider.gemini, Provider.higgs] {
+  for known in [true, false] {
+    precondition(provider.button(id: 2, auth: nil, connect: false, known: known) == nil)
+    precondition(provider.button(id: 2, auth: "expired", connect: false, known: known) == "다시 로그인")
+    precondition(
+      provider.button(id: 2, auth: "required", connect: false, known: known)
+        == (known ? "다시 로그인" : "로그인"))
+  }
+}
+print("Login visibility passed")
