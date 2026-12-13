@@ -1,0 +1,12 @@
+build/
+*.app
+*.zip
+.env*
+.DS_Store
+__pycache__/
+*.log
+*.bak
+*.json
+*.jsonl
+profile*/
+*.command
