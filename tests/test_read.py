@@ -83,3 +83,31 @@ class UsageTests(unittest.TestCase):
                                   (b"No workspace selected", "workspace"), (b"connection timed out", None)]:
             result = read.auth_error(CompletedProcess([], 1, b"", message))
             self.assertEqual(result.get("auth"), expected)
+
+    def test_private_cli_install(self):
+        import installer
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in installer.RELEASES:
+                self.assertTrue(installer.location(root, name).is_relative_to(root))
+                bad = root / "bad"
+                bad.write_bytes(b"invalid release")
+                with self.assertRaises(ValueError):
+                    installer.stage(name, bad, root / name)
+                self.assertFalse((root / name).exists())
+
+    def test_keychain_restriction(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            fake = root / ".gemini/bin/agy"
+            fake.parent.mkdir(parents=True)
+            fake.touch()
+            with patch.object(read, "home", root), patch.object(read, "base", root), patch.object(read.subprocess, "run") as run:
+                run.return_value.returncode = 0
+                run.return_value.stdout = b'{"groups":[]}'
+                read.agy("2")
+                for call in run.call_args_list:
+                    self.assertEqual(call.args[0][0], "/usr/bin/sandbox-exec")
+                    self.assertIn('deny process-exec (literal "/usr/bin/security")', call.args[0][2])
+                read.agy("2", True)
+                self.assertIn("/usr/bin/sandbox-exec", (root / "profile2/Login.command").read_text())

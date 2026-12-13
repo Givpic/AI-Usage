@@ -11,6 +11,8 @@ struct Report: Decodable {
   var msg: String?
   var connect: Bool?
   var auth: String?
+  var install: Bool?
+  var installed: Bool?
 }
 func fmt(_ date: Double) -> String {
   let f = DateFormatter()
@@ -85,6 +87,7 @@ class Reader: ObservableObject {
     refresh()
   }
   @Published var data = [Int: Report]()
+  @Published var installing = Set<Int>()
   @Published var busy = Set<Int>()
   func refresh() { for i in [0, 1] + ids { read(i) } }
   func read(_ i: Int, _ action: String? = nil) {
@@ -98,10 +101,17 @@ class Reader: ObservableObject {
             ?? "연필을 눌러 잔여량을 기록하세요"))
       return
     }
-    let command =
-      i < 2
-      ? (action ?? String(i))
-      : service.command + ":" + (action == nil ? "read" : "open") + ":" + String(i)
+    let installingCLI = action == "install"
+    if installingCLI { installing.insert(i) }
+    let command: String
+    if installingCLI {
+      command = "install:" + service.command
+    } else if i < 2 {
+      command = action ?? String(i)
+    } else {
+      let mode = action == nil ? "read" : "open"
+      command = [service.command, mode, String(i)].joined(separator: ":")
+    }
     busy.insert(i)
     workers.addOperation {
       let p = Process()
@@ -123,8 +133,13 @@ class Reader: ObservableObject {
         if service.usesLogin && value.at != nil {
           self.profiles.defaults.set(true, forKey: "connected.\(i)")
         }
-        self.data[i] = value
+        self.installing.remove(i)
         self.busy.remove(i)
+        if value.installed == true {
+          self.read(i)
+        } else {
+          self.data[i] = value
+        }
       }
     }
   }
@@ -173,11 +188,15 @@ struct Panel: View {
                   }
                   Spacer()
                   if reader.busy.contains(i) {
-                    Text("조회 중").font(.caption)
+                    Text(reader.installing.contains(i) ? "설치 중" : "조회 중").font(.caption)
                   } else if let at = d.at {
                     Text(fmt(at) + " 기록").font(.caption).foregroundStyle(.secondary).fixedSize()
                   }
-                  if let label = reader.profiles.service(i).button(
+                  if d.install == true {
+                    Button("CLI 설치") { reader.read(i, "install") }.controlSize(.small).disabled(
+                      reader.busy.contains(i)
+                    ).help("공식 배포본을 검증한 뒤 AI Usage 전용 폴더에 설치합니다")
+                  } else if let label = reader.profiles.service(i).button(
                     id: i, auth: d.auth, connect: d.connect == true,
                     known: reader.profiles.defaults.bool(forKey: "connected.\(i)"))
                   {

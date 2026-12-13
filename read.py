@@ -94,22 +94,35 @@ def auth_error(result):
         return dict(auth='required',msg='로그인이 필요합니다')
     return dict(msg='일시적으로 조회할 수 없습니다 · 새로고침하세요')
 
+def managed(name):
+    import sys
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    import installer
+    return installer.location(base,name)
+
+def missing(name):
+    return dict(msg=name+' CLI 설치 필요 · 앱 전용 폴더에 설치',install=True)
+
 def agy(i,login=False):
-    exe=next((str(p) for p in [home/'.gemini/bin/agy',Path('/opt/homebrew/bin/agy'),Path('/usr/local/bin/agy'),home/'.local/bin/agy'] if p.is_file()),None)
-    if not exe:return dict(msg='Antigravity CLI 설치 필요')
+    exe=next((str(p) for p in [managed('agy'),home/'.gemini/bin/agy',Path('/opt/homebrew/bin/agy'),Path('/usr/local/bin/agy'),home/'.local/bin/agy'] if p.is_file()),None)
+    if not exe:return missing('Antigravity')
     folder=base/('profile'+i)
     folder.mkdir(mode=0o700,parents=True,exist_ok=True)
     env=dict(HOME=str(folder),PATH='/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin',AGY_CLI_DISABLE_AUTO_UPDATE='true',LANG='en_US.UTF-8')
+    # Restrict this child only. Never change the system keychain or share the main HOME.
+    command=['/usr/bin/sandbox-exec','-p','(version 1)(allow default)(deny process-exec (literal "/usr/bin/security"))',exe]
     if login:
         cmd=folder/'Login.command'
-        save(cmd,'#!/bin/zsh\ncd '+shlex.quote(str(folder))+'\nexec /usr/bin/env -i '+' '.join(k+'='+shlex.quote(v) for k,v in env.items())+' '+shlex.quote(exe)+' login\n')
+        save(cmd,'#!/bin/zsh\ncd '+shlex.quote(str(folder))+'\nexec /usr/bin/env -i '+' '.join(k+'='+shlex.quote(v) for k,v in env.items())+' '+shlex.join(command)+' login\n')
         cmd.chmod(0o700)
         subprocess.run(['/usr/bin/open','-a','Terminal',cmd],check=True)
         return dict(msg='로그인 후 새로고침하세요')
     def run(*args):
-        return subprocess.run([exe,*args],cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=45)
+        return subprocess.run([*command,*args],cwd=folder,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=45)
     status=run('login','--status')
-    if status.returncode:return auth_error(status)
+    if status.returncode:
+        if b'sandbox_apply' in status.stderr:return dict(msg='키체인 보호를 적용할 수 없어 조회 중지')
+        return auth_error(status)
     result=run('usage','--json')
     if result.returncode:return auth_error(result)
     return parse(json.loads(result.stdout))
@@ -154,7 +167,8 @@ def service_action(mode):
     tools=['higgsfield','higgs'] if provider=='higgs' else [provider]
     paths=[home/'.local/bin',Path('/opt/homebrew/bin'),Path('/usr/local/bin'),home/'.npm-global/bin']
     exe=next((str(p/name) for p in paths for name in tools if (p/name).is_file()),None)
-    if provider=='higgs' and not exe:return dict(msg='Higgsfield CLI 설치 필요 · npm install -g @higgsfield/cli')
+    if managed(provider).is_file():exe=str(managed(provider))
+    if not exe:return missing(tools[0])
     if provider=='codex':
         env['CODEX_HOME']=str(folder/'.codex')
         if action=='read':
@@ -190,10 +204,24 @@ if __name__=='__main__':
     mode=sys.argv[1]
     if mode=='capture':capture();sys.exit()
     try:
-        if mode=='setup':out=setup()
+        if mode.startswith('install:'):
+            name=mode.split(':',1)[1]
+            managed(name)
+            import installer
+            try:
+                installer.install(base,name)
+                out=dict(installed=True)
+            except ValueError:out=dict(install=True,msg='설치 파일 검증 실패 · 설치하지 않았습니다')
+            except Exception:out=dict(install=True,msg='설치 실패 · 연결과 저장 공간을 확인하세요')
+        elif mode=='setup':out=setup()
         elif mode=='0':out=claude()
         elif mode=='1':out=codex()
         elif ":" in mode:out=service_action(mode)
         else:out=agy(*profile_action(mode))
     except Exception:out=dict(msg='조회 실패 · 설정 확인')
+    if re.fullmatch(r'agy:read:[0-9]+',mode):
+        folder=base/('profile'+mode.split(':')[-1])
+        if folder.is_dir():
+            try:save(folder/'last-check.json',json.dumps(dict(at=time.time(),ok=bool(out.get('rows')),auth=out.get('auth'))))
+            except OSError:pass
     print(json.dumps(out))

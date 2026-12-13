@@ -53,3 +53,11 @@ Apple Silicon Mac에서 위 명령으로 앱을 만든 뒤 응용 프로그램 �
 오류를 제보할 때는 macOS 버전, 앱 버전, 재현 순서를 적어 주세요. 인증 정보와 대화 기록은 공유하지 마세요.
 
 Independent community project. Not affiliated with Anthropic, OpenAI or Google. [MIT License](LICENSE).
+
+## Optional CLI installation and authentication
+
+When an extra profile needs a missing command, **CLI 설치** downloads its pinned Apple Silicon release over HTTPS, verifies its SHA-256 digest and installs it in the app's private tools directory. No global package installation or shell configuration change is required. Sign-in remains a separate step. See installer.py for versions and official download URLs. CLI software is distributed under each vendor's own terms.
+
+For Antigravity profiles, the app restricts the child process with macOS sandbox-exec to prevent launching /usr/bin/security from a separate HOME. This relies on agy's file storage fallback. Existing Keychain-only profiles may require a new login. If sandbox-exec is unavailable, do not run an unrestricted fallback. The local last-check.json records time and success/auth state only. Protect the entire QuotaPeek directory, including profile files containing local credentials.
+
+추가 계정에 도구가 없으면 **CLI 설치**를 누르세요. 검증된 도구는 앱 전용 폴더에만 설치됩니다. 설치 후 로그인은 별도입니다. Gemini는 각 계정의 로컬 인증 파일을 사용하며 Mac의 키체인 설정은 변경하지 않습니다.
