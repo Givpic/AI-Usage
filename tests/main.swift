@@ -47,3 +47,10 @@ for provider in [Provider.gemini, Provider.higgs] {
   }
 }
 print("Login visibility passed")
+let ids = Array(2...40)
+precondition(ListLayout.accounts(ids) == Array(0...40))
+precondition(ListLayout.accounts([]) == [0, 1])
+precondition(ListLayout.height(count: 2, available: 900) < ListLayout.height(count: 4, available: 900))
+precondition(ListLayout.height(count: 40, available: 900) == ListLayout.height(count: 5, available: 900))
+precondition(ListLayout.height(count: 40, available: 560) <= 520)
+print("Continuous account list and height tests passed")

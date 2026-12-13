@@ -21,9 +21,7 @@ class Reader: ObservableObject {
   let names = GeminiNames(defaults: .standard)
   let profiles = Profiles(defaults: .standard, directory: lockDir)
   @Published var ids: [Int] = []
-  @Published var page = 0
-  var pages: Int { max(1, (ids.count + 1) / 2) }
-  var displayed: [Int] { [0, 1] + Array(ids.dropFirst(page * 2).prefix(2)) }
+  var displayed: [Int] { ListLayout.accounts(ids) }
   let workers: OperationQueue = {
     let queue = OperationQueue()
     queue.maxConcurrentOperationCount = 3
@@ -70,7 +68,6 @@ class Reader: ObservableObject {
       } else if choice == .alertThirdButtonReturn, let id = existing {
         profiles.hide(id)
         ids = profiles.visible
-        page = min(page, pages - 1)
       } else if choice == .alertFirstButtonReturn {
         let provider = Provider.allCases[picker.indexOfSelectedItem]
         let id = existing ?? profiles.create(provider)
@@ -78,7 +75,6 @@ class Reader: ObservableObject {
         profiles.defaults.set(note.stringValue, forKey: "note.\(id)")
         profiles.defaults.set(Date().timeIntervalSince1970, forKey: "edited.\(id)")
         ids = profiles.visible
-        if let n = ids.firstIndex(of: id) { page = n / 2 }
         read(id)
       }
     }
@@ -86,7 +82,6 @@ class Reader: ObservableObject {
   func restore() {
     profiles.restore()
     ids = profiles.visible
-    page = 0
     refresh()
   }
   @Published var data = [Int: Report]()
@@ -151,98 +146,95 @@ struct Panel: View {
           Image(systemName: "arrow.clockwise")
         }.disabled(!reader.busy.isEmpty).help("새로고침")
       }
-      TimelineView(.periodic(from: .now, by: 30)) { time in
-        VStack(spacing: 12) {
-          ForEach(reader.displayed, id: \.self) { i in
-            let d = reader.data[i] ?? Report(msg: "조회 중")
-            Divider()
-            VStack(spacing: 7) {
-              HStack {
-                if i > 1 {
-                  let title = reader.profiles.title(i)
-                  Button {
-                    reader.edit(i)
-                  } label: {
-                    HStack(spacing: 5) {
-                      Text(title).font(.headline).lineLimit(1).truncationMode(.tail)
-                      Image(systemName: "pencil").foregroundStyle(.secondary)
-                    }
-                  }.buttonStyle(.plain).help(
-                    title + " 편집 · 목록에서 숨기기 "
-                      + (reader.profiles.defaults.string(forKey: "note.\(i)") ?? "")
-                  )
-                  .accessibilityLabel(title + " 이름 변경")
-                } else {
-                  Text(i == 0 ? "Claude Code" : "Codex").font(.headline)
-                }
-                Spacer()
-                if reader.busy.contains(i) {
-                  Text("조회 중").font(.caption)
-                } else if let at = d.at {
-                  Text(fmt(at) + " 기록").font(.caption).foregroundStyle(.secondary).fixedSize()
-                }
-                if let label = reader.profiles.service(i).button(
-                  id: i, auth: d.auth, connect: d.connect == true,
-                  known: reader.profiles.defaults.bool(forKey: "connected.\(i)"))
-                {
-                  Button(label) {
-                    if i == 0 { confirm = true } else { reader.read(i, "login" + String(i)) }
-                  }.controlSize(.small).disabled(reader.busy.contains(i))
-                }
-              }
-              if i == 0 && confirm {
-                VStack(alignment: .leading) {
-                  Text("Claude 설정을 백업하고 상태줄을 추가합니다.").font(.caption)
-                  HStack {
-                    Button("취소") { confirm = false }
-                    Button("백업 후 연결") {
-                      confirm = false
-                      reader.read(0, "setup")
-                    }
+      ScrollView(.vertical, showsIndicators: true) {
+        TimelineView(.periodic(from: .now, by: 30)) { time in
+          VStack(spacing: 12) {
+            ForEach(reader.displayed, id: \.self) { i in
+              let d = reader.data[i] ?? Report(msg: "조회 중")
+              Divider()
+              VStack(spacing: 7) {
+                HStack {
+                  if i > 1 {
+                    let title = reader.profiles.title(i)
+                    Button {
+                      reader.edit(i)
+                    } label: {
+                      HStack(spacing: 5) {
+                        Text(title).font(.headline).lineLimit(1).truncationMode(.tail)
+                        Image(systemName: "pencil").foregroundStyle(.secondary)
+                      }
+                    }.buttonStyle(.plain).help(
+                      title + " 편집 · 목록에서 숨기기 "
+                        + (reader.profiles.defaults.string(forKey: "note.\(i)") ?? "")
+                    )
+                    .accessibilityLabel(title + " 이름 변경")
+                  } else {
+                    Text(i == 0 ? "Claude Code" : "Codex").font(.headline)
+                  }
+                  Spacer()
+                  if reader.busy.contains(i) {
+                    Text("조회 중").font(.caption)
+                  } else if let at = d.at {
+                    Text(fmt(at) + " 기록").font(.caption).foregroundStyle(.secondary).fixedSize()
+                  }
+                  if let label = reader.profiles.service(i).button(
+                    id: i, auth: d.auth, connect: d.connect == true,
+                    known: reader.profiles.defaults.bool(forKey: "connected.\(i)"))
+                  {
+                    Button(label) {
+                      if i == 0 { confirm = true } else { reader.read(i, "login" + String(i)) }
+                    }.controlSize(.small).disabled(reader.busy.contains(i))
                   }
                 }
-              } else if let msg = d.msg {
-                Text(msg).lineLimit(2).help(msg).font(.callout).foregroundStyle(.secondary).frame(
-                  maxWidth: .infinity, alignment: .leading
-                ).frame(height: 39)
-              } else {
-                ForEach(0..<2) { j in
-                  let r = d.rows?[j]
-                  let delta = (r?.reset ?? .infinity) - time.date.timeIntervalSince1970
-                  let pct = delta > 0 ? r?.pct : nil
-                  HStack(spacing: 8) {
-                    Text(j == 0 ? "5시간" : "주간").frame(width: 34, alignment: .leading)
-                    ProgressView(value: max(0, min(100, pct ?? 0)), total: 100).tint(.primary)
-                      .frame(width: 88)
-                    Text(pct.map { String(format: "%.0f%%", $0) } ?? "—").bold().frame(
-                      width: 42, alignment: .trailing)
-                    Spacer()
-                    if let t = r?.reset, delta > 0 {
-                      let m = Int(ceil(delta / 60))
-                      Text(
-                        fmt(t) + "  ·  "
-                          + (m >= 1440 ? "\(m/1440)일 \(m%1440/60)시간" : "\(m/60)시간 \(m%60)분")
-                      ).font(.caption)
-                    } else {
-                      Text(delta <= 0 ? "초기화 지남 · 갱신 대기" : "시각 미제공").font(.caption)
+                if i == 0 && confirm {
+                  VStack(alignment: .leading) {
+                    Text("Claude 설정을 백업하고 상태줄을 추가합니다.").font(.caption)
+                    HStack {
+                      Button("취소") { confirm = false }
+                      Button("백업 후 연결") {
+                        confirm = false
+                        reader.read(0, "setup")
+                      }
                     }
-                  }.monospacedDigit()
+                  }
+                } else if let msg = d.msg {
+                  Text(msg).lineLimit(2).help(msg).font(.callout).foregroundStyle(.secondary).frame(
+                    maxWidth: .infinity, alignment: .leading
+                  ).frame(height: 39)
+                } else {
+                  ForEach(0..<2) { j in
+                    let r = d.rows?[j]
+                    let delta = (r?.reset ?? .infinity) - time.date.timeIntervalSince1970
+                    let pct = delta > 0 ? r?.pct : nil
+                    HStack(spacing: 8) {
+                      Text(j == 0 ? "5시간" : "주간").frame(width: 34, alignment: .leading)
+                      ProgressView(value: max(0, min(100, pct ?? 0)), total: 100).tint(.primary)
+                        .frame(width: 88)
+                      Text(pct.map { String(format: "%.0f%%", $0) } ?? "—").bold().frame(
+                        width: 42, alignment: .trailing)
+                      Spacer()
+                      if let t = r?.reset, delta > 0 {
+                        let m = Int(ceil(delta / 60))
+                        Text(
+                          fmt(t) + "  ·  "
+                            + (m >= 1440 ? "\(m/1440)일 \(m%1440/60)시간" : "\(m/60)시간 \(m%60)분")
+                        ).font(.caption)
+                      } else {
+                        Text(delta <= 0 ? "초기화 지남 · 갱신 대기" : "시각 미제공").font(.caption)
+                      }
+                    }.monospacedDigit()
+                  }
                 }
               }
             }
           }
         }
-      }
+      }.frame(maxHeight: .infinity)
       Divider()
       HStack {
         Button("+ 계정 추가") { reader.edit() }
         if !reader.profiles.hidden.isEmpty { Button("숨김 복원") { reader.restore() } }
         Spacer()
-        if reader.pages > 1 {
-          Button("‹") { reader.page -= 1 }.disabled(reader.page == 0)
-          Text("\(reader.page+1) / \(reader.pages)").monospacedDigit()
-          Button("›") { reader.page += 1 }.disabled(reader.page + 1 >= reader.pages)
-        }
       }.controlSize(.small)
       HStack {
         Toggle("로그인 시 실행", isOn: $startup).onChange(of: startup) { _, v in
@@ -281,7 +273,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     item.button?.image = icon
     let host = MenuContent(rootView: Panel(reader: reader))
     host.sizingOptions = []
-    host.frame = NSRect(x: 0, y: 0, width: 410, height: 570)
+    host.frame = NSRect(x: 0, y: 0, width: 410, height: menuHeight)
     let content = NSMenuItem()
     content.view = host
     menu.autoenablesItems = false
@@ -290,6 +282,15 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     item.menu = menu
     reader.refresh()
     Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in self.reader.refresh() }
+  }
+  private var menuHeight: CGFloat {
+    let point = NSEvent.mouseLocation
+    let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? item.button?.window?.screen
+    return ListLayout.height(
+      count: reader.displayed.count, available: screen?.visibleFrame.height ?? 720)
+  }
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    menu.items.first?.view?.setFrameSize(NSSize(width: 410, height: menuHeight))
   }
   func menuWillOpen(_ menu: NSMenu) {
     reader.read(0)

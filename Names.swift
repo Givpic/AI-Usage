@@ -98,3 +98,10 @@ extension Provider {
     }
   }
 }
+
+enum ListLayout {
+  static func accounts(_ ids: [Int]) -> [Int] { [0, 1] + ids }
+  static func height(count: Int, available: CGFloat) -> CGFloat {
+    min(available - 40, 170 + 100 * CGFloat(min(count, 5)))
+  }
+}
