@@ -33,3 +33,44 @@ class UsageTests(unittest.TestCase):
             {"id": "FIVE_HOUR", "remaining_fraction": 0.5},
             {"id": "weekly", "remaining_fraction": 0}]}
         self.assertEqual([r["pct"] for r in read.parse({"groups": [group]})["rows"]], [50, 0])
+
+    def test_credit_balance(self):
+        self.assertEqual(read.higgs_balance({"data": {"credits_exact": "0.25"}}), "0.25")
+        self.assertEqual(read.higgs_balance({"credits": 0}), "0")
+        self.assertIsNone(read.higgs_balance({"credits_per_month": 400}))
+        for mode in ["bad:read:3", "codex:open:1", "claude:open:../2"]:
+            with self.assertRaises(ValueError):
+                read.service_action(mode)
+
+    def test_provider_profiles(self):
+        import json
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tools = root / ".local/bin"
+            tools.mkdir(parents=True)
+            for exe in ["codex", "claude", "higgsfield"]:
+                (tools / exe).touch()
+            with patch.object(read, "home", root), patch.object(read, "base", root):
+                with patch.object(read.subprocess, "run") as run:
+                    for kind in ["claude", "codex", "higgs"]:
+                        read.service_action(kind + ":open:12")
+                        cmd = root / "profile12" / kind / "Start.command"
+                        self.assertEqual(run.call_args.args[0][-1], cmd)
+                        self.assertIn(str(cmd.parent), cmd.read_text())
+                    run.return_value.returncode = 0
+                    run.return_value.stdout = b'{"credits": 55}'
+                    self.assertIn("55", read.service_action("higgs:read:12")["msg"])
+                for kind in ["claude", "codex", "higgs"]:
+                    subprocess.run(["/bin/zsh", "-n", root / "profile12" / kind / "Start.command"], check=True)
+                script = root / "profile12/claude/capture.py"
+                subprocess.run(["/usr/bin/python3", "-I", script, "capture"],
+                               input=b'{"rate_limits":{"five_hour":{"used_percentage":22}}}', check=True)
+                self.assertEqual(read.service_action("claude:read:12")["rows"][0]["pct"], 78)
+                self.assertNotIn("rows", read.service_action("claude:read:13"))
+                path = root / "profile12/codex/.codex/sessions/2026/12/13"
+                path.mkdir(parents=True)
+                event = {"timestamp": 1234, "payload": {"rate_limits": {"primary": {"window_minutes": 300, "used_percent": 23}}}}
+                (path / "sample.jsonl").write_text(json.dumps(event))
+                self.assertEqual(read.service_action("codex:read:12")["rows"][0]["pct"], 77)
+                self.assertNotIn("rows", read.service_action("codex:read:13"))

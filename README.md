@@ -2,7 +2,7 @@
 
 # AI Usage
 
-Check Claude Code, Codex and multiple Antigravity Gemini profiles from one macOS menu bar icon. See the percentage **remaining** for each five-hour and weekly window, along with the reset time and the age of the reading. The current interface is in Korean.
+Check Claude Code, Codex, Antigravity Gemini and Higgsfield profiles from one macOS menu bar icon. See the percentage **remaining** for each five-hour and weekly window, along with the reset time and the age of the reading. The current interface is in Korean.
 
 [한국어 사용법](#한국어-사용법) · [Report a problem](https://github.com/Givpic/AI-Usage/issues)
 
@@ -24,17 +24,19 @@ Quit any running copy, then drag **AI Usage.app** into Applications and launch i
 
 | Source | Setup | Limitations |
 |---|---|---|
-| Claude Code | Choose 연결 and confirm 백업 후 연결. Restart the terminal client and start a conversation. | One default profile. Adds a status line only if none is configured. A local settings backup is kept. |
+| Claude Code | Choose 연결 and confirm 백업 후 연결. Restart the terminal client and start a conversation. | Default profile. Adds a status line only if none is configured. A local settings backup is kept. |
 | Codex | Use Codex with local session logging enabled. | Reads recent quota events from ~/.codex/sessions. The latest event can belong to a previous account. |
 | Antigravity Gemini | Install [agy](https://antigravity.google/docs/cli/commands/usage/) with usage support, then select 로그인 for each profile. | Runs agy login and agy usage --json in separate HOME directories. Requires Google sign-in per profile. The report does not verify account identity. |
+| Higgsfield (experimental) | Install the [official CLI](https://github.com/higgsfield-ai/cli), then choose 로그인 and select a workspace in Terminal. | Reads account status credits, not the developer API balance. Live workspace formats are not verified. |
+| Other AI | Choose 기타 AI and enter the service name and a note. | Manual only. No automatic connection. |
 
-Click **+ Gemini 계정 추가** to add a profile. Use **로그인** to sign in through Terminal, then refresh. Click the pencil to name or hide a profile. **숨김 복원** restores all hidden profiles. The arrows page through two Gemini profiles at a time. Labels belong to local profiles, so check them after switching Google accounts.
+Click **+ 계정 추가**, choose the provider, and add a label. For Gemini and Higgsfield use **로그인**, then refresh. For extra Claude Code and Codex profiles use **실행** to start a terminal session with an isolated configuration directory. Sign in and use that session to produce readings. Check the signed-in account before use. CLI versions may share system credentials. These profiles do not automatically import other existing sessions. Click the pencil to name or hide a profile. **숨김 복원** restores all hidden profiles. The arrows page through two additional profiles at a time. Labels belong to local profiles, so check them after switching Google accounts.
 
 The app checks every five minutes. Claude and Codex readings only change when the clients write new data. Times are local. Missing or expired readings are not estimates. CLI output and quota formats can change.
 
 ## Privacy and removal
 
-- No telemetry or hosted backend. Google sign-in and quota checks use the installed agy client. Claude's status line stores percentages and reset times. Codex session files are read locally.
+- No telemetry or hosted backend. External clients handle their own authentication, usage queries and session data. No generation requests are made by the quota monitor. Claude's status line stores percentages and reset times. Codex session files are read locally.
 - Treat `~/Library/Application Support/QuotaPeek` as sensitive. It contains profile data, settings backups and local usage records. Never upload it, your session logs or unredacted screenshots to issues.
 - Hiding a profile stops future scheduled checks and keeps local authentication. It does not sign out. For removal, disable login at startup, quit the app, remove only the QuotaPeek statusLine entry from ~/.claude/settings.json if enabled, then remove the app. Review local data and revoke account access as needed before deleting the data folder.
 
@@ -44,8 +46,9 @@ Apple Silicon Mac에서 위 명령으로 앱을 만든 뒤 응용 프로그램 �
 
 1. Claude Code는 연결을 누르고 백업 후 연결을 선택하세요. 터미널에서 Claude Code를 다시 시작하고 대화하면 기록이 생깁니다. 기존 상태줄은 덮어쓰지 않습니다.
 2. Codex는 최근 로컬 기록을 읽습니다. 마지막 사용 계정과 기록 시각을 확인하세요.
-3. Antigravity는 agy 설치 후 로그인하세요. **+ Gemini 계정 추가**를 누르면 새 칸이 생깁니다. 해당 칸의 로그인 버튼으로 Google 계정을 연결하고 새로고침하세요.
-4. 연필로 이름을 바꾸거나 목록에서 숨길 수 있습니다. 숨겨도 로그인 정보는 유지됩니다. **숨김 복원**은 모든 숨긴 계정을 다시 표시합니다.
+3. Antigravity는 agy 설치 후 로그인하세요. **+ 계정 추가**에서 원하는 서비스를 선택하고 별명을 입력하세요.
+4. 추가 Claude Code·Codex 계정은 실행 버튼으로 별도 환경을 열고 로그인한 뒤 사용하세요. Higgsfield는 공식 CLI를 설치하고 로그인 후 워크스페이스를 선택하세요. 기타 AI는 잔여량·갱신일을 직접 메모합니다.
+5. 연필로 이름을 바꾸거나 목록에서 숨길 수 있습니다. 숨겨도 로그인 정보는 유지됩니다. **숨김 복원**은 모든 숨긴 계정을 다시 표시합니다.
 
 오류를 제보할 때는 macOS 버전, 앱 버전, 재현 순서를 적어 주세요. 인증 정보와 대화 기록은 공유하지 마세요.
 

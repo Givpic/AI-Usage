@@ -17,12 +17,12 @@ def capture():
     for k in ('five_hour','seven_day'):
         d=limits.get(k) or {}
         rows.append((100-d['used_percentage'] if d.get('used_percentage')!=None else d.get('remaining_percentage'),d.get('resets_at')))
-    save(cache,json.dumps(encode(rows,time.time())))
+    save(Path(__file__).resolve().parent/'limits.json',json.dumps(encode(rows,time.time())))
     print(data.get('model',{}).get('display_name','Claude')+' · '+' / '.join('—' if p is None else f'{p:g}%' for p,t in rows))
 def save(file,s):
     with tempfile.NamedTemporaryFile(dir=file.parent,delete=False,mode='w') as f:f.write(s)
     os.replace(f.name,file)
-def setup():
+def setup(base=base,settings=settings):
     base.mkdir(parents=True,exist_ok=True,mode=0o700)
     settings.parent.mkdir(exist_ok=True)
     raw=settings.read_text() if settings.exists() else '{}'
@@ -37,8 +37,7 @@ def setup():
         d['statusLine']=line
         save(settings,json.dumps(d,ensure_ascii=False,indent=2))
     return dict(msg='Claude Code 재시작 후 대화하면 갱신됩니다')
-def codex():
-    root=home/'.codex/sessions'
+def codex(root=home/'.codex/sessions'):
     days=sorted(root.glob('20??/??/??'),reverse=True)[:5]
     files=sorted((f for d in days for f in d.glob('*.jsonl')),key=lambda f:f.stat().st_mtime,reverse=True)
     latest={}
@@ -122,6 +121,60 @@ def profile_action(mode):
     if not match or int(match[2])<2:raise ValueError("invalid profile")
     return match[2],bool(match[1])
 
+def higgs_balance(raw):
+    if not isinstance(raw,dict):return None
+    for key in ('credits_exact','credits','available_credits','balance'):
+        v=raw.get(key)
+        if isinstance(v,(int,float,str)) and not isinstance(v,bool) and re.fullmatch(r'[0-9]+(?:\.[0-9]+)?',str(v)):
+            return str(v)
+    for key in ('data','account','workspace','balance','credits'):
+        found=higgs_balance(raw.get(key))
+        if found is not None:return found
+    return None
+
+def service_action(mode):
+    match=re.fullmatch(r'(agy|higgs|claude|codex):(open|read):([1-9][0-9]*)',mode)
+    if not match or int(match[3])<2:raise ValueError('invalid service')
+    provider,action,i=match.groups()
+    if provider=='agy':return agy(i,action=='open')
+    folder=base/('profile'+i)/provider
+    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+    env=dict(HOME=str(folder),PATH='/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin',LANG='en_US.UTF-8')
+    tools=['higgsfield','higgs'] if provider=='higgs' else [provider]
+    paths=[home/'.local/bin',Path('/opt/homebrew/bin'),Path('/usr/local/bin'),home/'.npm-global/bin']
+    exe=next((str(p/name) for p in paths for name in tools if (p/name).is_file()),None)
+    if provider=='higgs' and not exe:return dict(msg='Higgsfield CLI 설치 필요 · npm install -g @higgsfield/cli')
+    if provider=='codex':
+        env['CODEX_HOME']=str(folder/'.codex')
+        if action=='read':
+            return codex(folder/'.codex/sessions') if (folder/'.codex/sessions').exists() else dict(msg='실행을 눌러 별도 Codex 계정으로 로그인하세요.')
+    if provider=='claude':
+        env['CLAUDE_CONFIG_DIR']=str(folder/'.claude')
+        if action=='read':
+            return json.loads((folder/'limits.json').read_text()) if (folder/'limits.json').exists() else dict(msg='실행을 누르고 별도 Claude Code 계정에서 대화하세요.')
+        result=setup(folder,folder/'.claude/settings.json')
+        if '보류' in result['msg']:return result
+    if not exe:return dict(msg=tools[0]+' CLI 설치 경로 확인 필요')
+    if action=='open':
+        cmd=folder/'Start.command'
+        env['PATH']=str(Path(exe).parent)+':'+env['PATH']
+        prefix='/usr/bin/env -i '+' '.join(k+'='+shlex.quote(v) for k,v in env.items())+' '+shlex.quote(exe)
+        lines=['#!/bin/zsh','cd '+shlex.quote(str(folder))+' || exit 1']
+        if provider=='higgs':
+            lines.extend([prefix+' auth login || exit 1',prefix+' workspace list',
+                          'read "wid?Workspace ID (Enter to skip): "',
+                          'if [[ -n "$wid" ]]; then '+prefix+' workspace set "$wid"; fi'])
+        else:lines.append('exec '+prefix)
+        save(cmd,'\n'.join(lines)+'\n')
+        cmd.chmod(0o700)
+        subprocess.run(['/usr/bin/open','-a','Terminal',cmd],check=True)
+        return dict(msg='터미널에서 계정을 연결한 뒤 새로고침하세요.')
+    r=subprocess.run([exe,'account','status','--json'],env=env,cwd=folder,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
+    if r.returncode:return dict(msg='Higgsfield 로그인 및 워크스페이스 선택 필요')
+    credits=higgs_balance(json.loads(r.stdout))
+    if credits is None:return dict(msg='크레딧 형식 확인 필요')
+    return dict(at=time.time(),msg='남은 크레딧  '+credits)
+
 if __name__=='__main__':
     mode=sys.argv[1]
     if mode=='capture':capture();sys.exit()
@@ -129,6 +182,7 @@ if __name__=='__main__':
         if mode=='setup':out=setup()
         elif mode=='0':out=claude()
         elif mode=='1':out=codex()
+        elif ":" in mode:out=service_action(mode)
         else:out=agy(*profile_action(mode))
     except Exception:out=dict(msg='조회 실패 · 설정 확인')
     print(json.dumps(out))

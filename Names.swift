@@ -43,3 +43,43 @@ struct Profiles {
   func hide(_ id: Int) { defaults.set(Array(Set(hidden + [id])), forKey: "hidden.v1") }
   func restore() { defaults.removeObject(forKey: "hidden.v1") }
 }
+
+enum Provider: String, CaseIterable {
+  case gemini = "Gemini (Antigravity)"
+  case higgs = "Higgsfield"
+  case claude = "Claude Code"
+  case codex = "Codex"
+  case custom = "기타 AI · 직접 입력"
+  var title: String { self == .gemini ? "Gemini" : rawValue }
+  var command: String {
+    switch self {
+    case .gemini: return "agy"
+    case .higgs: return "higgs"
+    case .claude: return "claude"
+    case .codex: return "codex"
+    case .custom: return "manual"
+    }
+  }
+}
+extension Profiles {
+  func service(_ i: Int) -> Provider {
+    if i == 0 { return .claude }
+    if i == 1 { return .codex }
+    return Provider(rawValue: defaults.string(forKey: "service.\(i)") ?? "") ?? .gemini
+  }
+  func create(_ provider: Provider) -> Int {
+    let id = add()
+    defaults.set(provider.rawValue, forKey: "service.\(id)")
+    return id
+  }
+  func title(_ i: Int) -> String {
+    let name = GeminiNames(defaults: defaults).value(i)
+    let p = service(i)
+    if i < 2 { return p.title }
+    if p == .custom { return name.isEmpty ? "기타 AI \(i-1)" : name }
+    if !name.isEmpty { return p.title + " · " + name }
+    return p.title + " "
+      + String(
+        all.filter { $0 <= i && service($0) == p }.count + ((p == .claude || p == .codex) ? 1 : 0))
+  }
+}

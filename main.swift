@@ -29,11 +29,51 @@ class Reader: ObservableObject {
     return queue
   }()
   init() { ids = profiles.visible }
-  func add() {
-    let id = profiles.add()
-    ids = profiles.visible
-    page = pages - 1
-    read(id)
+  @MainActor func edit(_ existing: Int? = nil) {
+    (NSApp.delegate as? Delegate)?.menu.cancelTracking()
+    DispatchQueue.main.async { [self] in
+      let dialog = NSAlert()
+      dialog.messageText = existing == nil ? "AI 계정 추가" : "계정 편집"
+      dialog.informativeText = "서비스와 별명을 선택하세요. 기타 AI는 잔여량과 갱신일을 직접 기록합니다. 비밀번호나 API 키는 입력하지 마세요."
+      let box = NSView(frame: NSRect(x: 0, y: 0, width: 330, height: 106))
+      let picker = NSPopUpButton(frame: NSRect(x: 0, y: 74, width: 330, height: 28))
+      picker.addItems(withTitles: Provider.allCases.map { $0.rawValue })
+      let field = NSTextField(frame: NSRect(x: 0, y: 39, width: 330, height: 26))
+      field.placeholderString = "별명 또는 기타 AI 서비스 이름"
+      let note = NSTextField(frame: NSRect(x: 0, y: 4, width: 330, height: 26))
+      note.placeholderString = "메모 (예: 240 크레딧 남음 · 1/15 갱신)"
+      for f in [field, note] { f.usesSingleLineMode = true }
+      if let id = existing {
+        picker.selectItem(withTitle: profiles.service(id).rawValue)
+        picker.isEnabled = false
+        field.stringValue = names.value(id)
+        note.stringValue = profiles.defaults.string(forKey: "note.\(id)") ?? ""
+      }
+      box.addSubview(picker)
+      box.addSubview(field)
+      box.addSubview(note)
+      dialog.accessoryView = box
+      dialog.addButton(withTitle: existing == nil ? "추가" : "저장")
+      dialog.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"
+      if existing != nil { dialog.addButton(withTitle: "목록에서 숨기기") }
+      dialog.window.initialFirstResponder = field
+      NSApp.activate(ignoringOtherApps: true)
+      let choice = dialog.runModal()
+      if choice == .alertThirdButtonReturn, let id = existing {
+        profiles.hide(id)
+        ids = profiles.visible
+        page = min(page, pages - 1)
+      } else if choice == .alertFirstButtonReturn {
+        let provider = Provider.allCases[picker.indexOfSelectedItem]
+        let id = existing ?? profiles.create(provider)
+        names.save(field.stringValue, for: id)
+        profiles.defaults.set(note.stringValue, forKey: "note.\(id)")
+        profiles.defaults.set(Date().timeIntervalSince1970, forKey: "edited.\(id)")
+        ids = profiles.visible
+        if let n = ids.firstIndex(of: id) { page = n / 2 }
+        read(id)
+      }
+    }
   }
   func restore() {
     profiles.restore()
@@ -41,46 +81,31 @@ class Reader: ObservableObject {
     page = 0
     refresh()
   }
-  @MainActor func rename(_ i: Int) {
-    (NSApp.delegate as? Delegate)?.menu.cancelTracking()
-    DispatchQueue.main.async { [self] in
-      let dialog = NSAlert()
-      dialog.messageText = "계정 이름 변경 · " + names.title(i)
-      dialog.informativeText =
-        "이 Mac의 Antigravity 계정에 표시할 이름입니다. 비우면 기본 이름으로 돌아갑니다. 숨기면 조회를 멈추고 로그인 정보는 유지합니다."
-      let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 310, height: 26))
-      field.placeholderString = "예: 개인용, 회사용"
-      field.stringValue = names.value(i)
-      field.usesSingleLineMode = true
-      dialog.accessoryView = field
-      dialog.addButton(withTitle: "저장")
-      dialog.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"
-      dialog.addButton(withTitle: "목록에서 숨기기")
-      dialog.window.initialFirstResponder = field
-      NSApp.activate(ignoringOtherApps: true)
-      let choice = dialog.runModal()
-      if choice == .alertThirdButtonReturn {
-        profiles.hide(i)
-        ids = profiles.visible
-        page = min(page, pages - 1)
-      } else if choice == .alertFirstButtonReturn {
-        objectWillChange.send()
-        names.save(field.stringValue, for: i)
-      }
-    }
-  }
   @Published var data = [Int: Report]()
   @Published var busy = Set<Int>()
   func refresh() { for i in [0, 1] + ids { read(i) } }
   func read(_ i: Int, _ action: String? = nil) {
     guard !busy.contains(i) else { return }
+    let service = profiles.service(i)
+    if service == .custom {
+      data[i] = Report(
+        at: profiles.defaults.double(forKey: "edited.\(i)"),
+        msg: "직접 입력 · "
+          + (profiles.defaults.string(forKey: "note.\(i)").flatMap { $0.isEmpty ? nil : $0 }
+            ?? "연필을 눌러 잔여량을 기록하세요"))
+      return
+    }
+    let command =
+      i < 2
+      ? (action ?? String(i))
+      : service.command + ":" + (action == nil ? "read" : "open") + ":" + String(i)
     busy.insert(i)
     workers.addOperation {
       let p = Process()
       let pipe = Pipe()
       p.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
       p.arguments = [
-        "-I", Bundle.main.path(forResource: "read", ofType: "py")!, action ?? String(i),
+        "-I", Bundle.main.path(forResource: "read", ofType: "py")!, command,
       ]
       p.standardOutput = pipe
       p.standardError = FileHandle.nullDevice
@@ -123,16 +148,19 @@ struct Panel: View {
             VStack(spacing: 7) {
               HStack {
                 if i > 1 {
-                  let title = reader.names.title(i)
+                  let title = reader.profiles.title(i)
                   Button {
-                    reader.rename(i)
+                    reader.edit(i)
                   } label: {
                     HStack(spacing: 5) {
                       Text(title).font(.headline).lineLimit(1).truncationMode(.tail)
                       Image(systemName: "pencil").foregroundStyle(.secondary)
                     }
-                  }.buttonStyle(.plain).help("Antigravity · " + title + " 이름 변경")
-                    .accessibilityLabel(title + " 이름 변경")
+                  }.buttonStyle(.plain).help(
+                    title + " 편집 · 목록에서 숨기기 "
+                      + (reader.profiles.defaults.string(forKey: "note.\(i)") ?? "")
+                  )
+                  .accessibilityLabel(title + " 이름 변경")
                 } else {
                   Text(i == 0 ? "Claude Code" : "Codex").font(.headline)
                 }
@@ -142,8 +170,13 @@ struct Panel: View {
                 } else if let at = d.at {
                   Text(fmt(at) + " 기록").font(.caption).foregroundStyle(.secondary).fixedSize()
                 }
-                if i > 1 || d.connect == true {
-                  Button(i == 0 ? "연결" : "로그인") {
+                if (i > 1 && reader.profiles.service(i) != .custom) || d.connect == true {
+                  Button(
+                    i == 0
+                      ? "연결"
+                      : (reader.profiles.service(i) == .codex
+                        || reader.profiles.service(i) == .claude ? "실행" : "로그인")
+                  ) {
                     if i == 0 { confirm = true } else { reader.read(i, "login" + String(i)) }
                   }.controlSize(.small).disabled(reader.busy.contains(i))
                 }
@@ -160,7 +193,7 @@ struct Panel: View {
                   }
                 }
               } else if let msg = d.msg {
-                Text(msg).font(.callout).foregroundStyle(.secondary).frame(
+                Text(msg).lineLimit(2).help(msg).font(.callout).foregroundStyle(.secondary).frame(
                   maxWidth: .infinity, alignment: .leading
                 ).frame(height: 39)
               } else {
@@ -193,7 +226,7 @@ struct Panel: View {
       }
       Divider()
       HStack {
-        Button("+ Gemini 계정 추가") { reader.add() }
+        Button("+ 계정 추가") { reader.edit() }
         if !reader.profiles.hidden.isEmpty { Button("숨김 복원") { reader.restore() } }
         Spacer()
         if reader.pages > 1 {
