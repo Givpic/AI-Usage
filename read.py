@@ -156,10 +156,26 @@ def higgs_balance(raw):
         if found is not None:return found
     return None
 
+def workspace_report(raw):
+    spaces = raw.get("workspaces", raw.get("data")) if isinstance(raw, dict) else raw
+    if not isinstance(spaces, list) or not all(isinstance(s, dict) for s in spaces):
+        return dict(msg="워크스페이스 목록 형식 확인 필요")
+    if not spaces:
+        return dict(msg="사용 가능한 워크스페이스가 없습니다")
+    selected = spaces if len(spaces) == 1 else [s for s in spaces if s.get("is_selected") is True]
+    if len(selected) != 1:
+        return dict(auth="workspace", msg="잔액을 확인할 워크스페이스를 선택하세요")
+    credits = higgs_balance(selected[0])
+    if credits is None:
+        return dict(msg="크레딧 형식 확인 필요")
+    credits = format(float(credits), ",.2f").rstrip("0").rstrip(".")
+    return dict(at=time.time(), msg="남은 크레딧  " + credits)
+
 def service_action(mode):
-    match=re.fullmatch(r'(agy|higgs|claude|codex):(open|read):([1-9][0-9]*)',mode)
+    match=re.fullmatch(r'(agy|higgs|claude|codex):(open|read|choose):([1-9][0-9]*)',mode)
     if not match or int(match[3])<2:raise ValueError('invalid service')
     provider,action,i=match.groups()
+    if action=='choose' and provider!='higgs':raise ValueError('invalid provider')
     if provider=='agy':return agy(i,action=='open')
     folder=base/('profile'+i)/provider
     folder.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -180,25 +196,26 @@ def service_action(mode):
         result=setup(folder,folder/'.claude/settings.json')
         if '보류' in result['msg']:return result
     if not exe:return dict(msg=tools[0]+' CLI 설치 경로 확인 필요')
-    if action=='open':
+    if action in ('open','choose'):
         cmd=folder/'Start.command'
         env['PATH']=str(Path(exe).parent)+':'+env['PATH']
         prefix='/usr/bin/env -i '+' '.join(k+'='+shlex.quote(v) for k,v in env.items())+' '+shlex.quote(exe)
         lines=['#!/bin/zsh','cd '+shlex.quote(str(folder))+' || exit 1']
         if provider=='higgs':
-            lines.extend([prefix+' auth login || exit 1',prefix+' workspace list',
-                          'read "wid?Workspace ID (Enter to skip): "',
-                          'if [[ -n "$wid" ]]; then '+prefix+' workspace set "$wid"; fi'])
+            if action=='open':
+                lines.append(prefix+' auth login || exit 1')
+            else:
+                lines.extend([prefix+' workspace list || exit 1',
+                              'read "wid?Workspace ID: "',
+                              'if [[ -n "$wid" ]]; then '+prefix+' workspace set "$wid"; fi'])
         else:lines.append('exec '+prefix)
         save(cmd,'\n'.join(lines)+'\n')
         cmd.chmod(0o700)
         subprocess.run(['/usr/bin/open','-a','Terminal',cmd],check=True)
         return dict(msg='터미널에서 계정을 연결한 뒤 새로고침하세요.')
-    r=subprocess.run([exe,'account','status','--json'],env=env,cwd=folder,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=25)
+    r=subprocess.run([exe,'workspace','list','--json'],env=env,cwd=folder,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=25)
     if r.returncode:return auth_error(r)
-    credits=higgs_balance(json.loads(r.stdout))
-    if credits is None:return dict(msg='크레딧 형식 확인 필요')
-    return dict(at=time.time(),msg='남은 크레딧  '+credits)
+    return workspace_report(json.loads(r.stdout))
 
 if __name__=='__main__':
     mode=sys.argv[1]

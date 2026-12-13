@@ -93,7 +93,7 @@ extension Provider {
     switch auth {
     case "expired": return "다시 로그인"
     case "required": return known ? "다시 로그인" : "로그인"
-    case "workspace": return known ? "다시 연결" : "로그인"
+    case "workspace": return "워크스페이스 선택"
     default: return nil
     }
   }

@@ -109,7 +109,7 @@ class Reader: ObservableObject {
     } else if i < 2 {
       command = action ?? String(i)
     } else {
-      let mode = action == nil ? "read" : "open"
+      let mode = action == "choose" ? "choose" : (action == nil ? "read" : "open")
       command = [service.command, mode, String(i)].joined(separator: ":")
     }
     busy.insert(i)
@@ -201,7 +201,11 @@ struct Panel: View {
                     known: reader.profiles.defaults.bool(forKey: "connected.\(i)"))
                   {
                     Button(label) {
-                      if i == 0 { confirm = true } else { reader.read(i, "login" + String(i)) }
+                      if i == 0 {
+                        confirm = true
+                      } else {
+                        reader.read(i, d.auth == "workspace" ? "choose" : "login")
+                      }
                     }.controlSize(.small).disabled(reader.busy.contains(i))
                   }
                 }

@@ -27,7 +27,7 @@ Quit any running copy, then drag **AI Usage.app** into Applications and launch i
 | Claude Code | Choose 연결 and confirm 백업 후 연결. Restart the terminal client and start a conversation. | Default profile. Adds a status line only if none is configured. A local settings backup is kept. |
 | Codex | Use Codex with local session logging enabled. | Reads recent quota events from ~/.codex/sessions. The latest event can belong to a previous account. |
 | Antigravity Gemini | Install [agy](https://antigravity.google/docs/cli/commands/usage/) with usage support, then select 로그인 for each profile. | Runs agy login and agy usage --json in separate HOME directories. Requires Google sign-in per profile. The report does not verify account identity. |
-| Higgsfield (experimental) | Install the [official CLI](https://github.com/higgsfield-ai/cli), then choose 로그인 and select a workspace in Terminal. | Reads account status credits, not the developer API balance. Live workspace formats are not verified. |
+| Higgsfield (experimental) | Install the [official CLI](https://github.com/higgsfield-ai/cli), then choose 로그인 and refresh. If several workspaces exist, select one when prompted. | Reads workspace credits, not the developer API balance. A sole workspace is used without changing CLI settings. |
 | Other AI | Choose 기타 AI and enter the service name and a note. | Manual only. No automatic connection. |
 
 Click **+ 계정 추가**, choose the provider, and add a label. For Gemini and Higgsfield use **로그인**, then refresh. For extra Claude Code and Codex profiles use **실행** to start a terminal session with an isolated configuration directory. Sign in and use that session to produce readings. Check the signed-in account before use. CLI versions may share system credentials. These profiles do not automatically import other existing sessions. Click the pencil to name or hide a profile. **숨김 복원** restores all hidden profiles. Scroll the account list with a mouse wheel or trackpad. The header and controls stay in place. Labels belong to local profiles, so check them after switching Google accounts.
@@ -47,7 +47,7 @@ Apple Silicon Mac에서 위 명령으로 앱을 만든 뒤 응용 프로그램 �
 1. Claude Code는 연결을 누르고 백업 후 연결을 선택하세요. 터미널에서 Claude Code를 다시 시작하고 대화하면 기록이 생깁니다. 기존 상태줄은 덮어쓰지 않습니다.
 2. Codex는 최근 로컬 기록을 읽습니다. 마지막 사용 계정과 기록 시각을 확인하세요.
 3. Antigravity는 agy 설치 후 로그인하세요. **+ 계정 추가**에서 원하는 서비스를 선택하고 별명을 입력하세요.
-4. 추가 Claude Code·Codex 계정은 실행 버튼으로 별도 환경을 열고 로그인한 뒤 사용하세요. Higgsfield는 공식 CLI를 설치하고 로그인 후 워크스페이스를 선택하세요. 기타 AI는 잔여량·갱신일을 직접 메모합니다.
+4. 추가 Claude Code·Codex 계정은 실행 버튼으로 별도 환경을 열고 로그인한 뒤 사용하세요. Higgsfield는 공식 CLI를 설치하고 로그인 후 새로고침하세요. 워크스페이스가 하나면 자동으로 표시됩니다. 기타 AI는 잔여량·갱신일을 직접 메모합니다.
 5. 연필로 이름을 바꾸거나 목록에서 숨길 수 있습니다. 숨겨도 로그인 정보는 유지됩니다. **숨김 복원**은 모든 숨긴 계정을 다시 표시합니다.
 
 오류를 제보할 때는 macOS 버전, 앱 버전, 재현 순서를 적어 주세요. 인증 정보와 대화 기록은 공유하지 마세요.

@@ -61,7 +61,7 @@ class UsageTests(unittest.TestCase):
                         self.assertEqual(run.call_args.args[0][-1], cmd)
                         self.assertIn(str(cmd.parent), cmd.read_text())
                     run.return_value.returncode = 0
-                    run.return_value.stdout = b'{"credits": 55}'
+                    run.return_value.stdout = b'[{"credits": 55, "is_selected": false}]'
                     self.assertIn("55", read.service_action("higgs:read:12")["msg"])
                 for kind in ["claude", "codex", "higgs"]:
                     subprocess.run(["/bin/zsh", "-n", root / "profile12" / kind / "Start.command"], check=True)
@@ -111,3 +111,13 @@ class UsageTests(unittest.TestCase):
                     self.assertIn('deny process-exec (literal "/usr/bin/security")', call.args[0][2])
                 read.agy("2", True)
                 self.assertIn("/usr/bin/sandbox-exec", (root / "profile2/Login.command").read_text())
+
+    def test_workspace_resolution(self):
+        only = {"is_selected": False, "credits": 0.0}
+        self.assertEqual(read.workspace_report([only])["msg"], "남은 크레딧  0")
+        self.assertEqual(read.workspace_report([only, only])["auth"], "workspace")
+        other = {"is_selected": True, "credits": 21.75}
+        self.assertIn("21.75", read.workspace_report([only, other])["msg"])
+        self.assertNotIn("at", read.workspace_report([]))
+        self.assertIn("12.06", read.workspace_report([{"credits": 12.05999999}])["msg"])
+        self.assertNotIn("at", read.workspace_report([{}]))
