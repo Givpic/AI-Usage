@@ -105,3 +105,20 @@ enum ListLayout {
     min(available - 40, 170 + 100 * CGFloat(min(count, 5)))
   }
 }
+
+extension Profiles {
+  func usesWeb(_ id: Int) -> Bool {
+    service(id) == .gemini && defaults.bool(forKey: "geminiApp.\(id)")
+  }
+  func selectWeb(_ web: Bool, _ id: Int) {
+    guard service(id) == .gemini else { return }
+    defaults.set(web, forKey: "geminiApp.\(id)")
+  }
+  func webStore(_ id: Int) -> UUID {
+    let key = "geminiStore.\(id)"
+    if let raw = defaults.string(forKey: key), let uuid = UUID(uuidString: raw) { return uuid }
+    let uuid = UUID()
+    defaults.set(uuid.uuidString, forKey: key)
+    return uuid
+  }
+}

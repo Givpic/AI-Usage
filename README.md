@@ -26,6 +26,7 @@ Quit any running copy, then drag **AI Usage.app** into Applications and launch i
 |---|---|---|
 | Claude Code | Choose 연결 and confirm 백업 후 연결. Restart the terminal client and start a conversation. | Default profile. Adds a status line only if none is configured. A local settings backup is kept. |
 | Codex | Use Codex with local session logging enabled. | Reads recent quota events from ~/.codex/sessions. The latest event can belong to a previous account. |
+| Gemini App (experimental) | Select Gemini App on the appropriate row, click 연결, sign into one Google account in its dedicated WebKit window and press 사용량 확인. | Each row has a separate persistent site data store. Check the default Google account yourself. Google may restrict embedded sign-in or change the [usage page](https://gemini.google.com/usage). |
 | Antigravity Gemini | Install [agy](https://antigravity.google/docs/cli/commands/usage/) with usage support, then select 로그인 for each profile. | Runs agy login and agy usage --json in separate HOME directories. Requires Google sign-in per profile. The report does not verify account identity. |
 | Higgsfield (experimental) | Install the [official CLI](https://github.com/higgsfield-ai/cli), then choose 로그인 and refresh. If several workspaces exist, select one when prompted. | Reads workspace credits, not the developer API balance. A sole workspace is used without changing CLI settings. |
 | Other AI | Choose 기타 AI and enter the service name and a note. | Manual only. No automatic connection. |
@@ -46,7 +47,9 @@ Apple Silicon Mac에서 위 명령으로 앱을 만든 뒤 응용 프로그램 �
 
 1. Claude Code는 연결을 누르고 백업 후 연결을 선택하세요. 터미널에서 Claude Code를 다시 시작하고 대화하면 기록이 생깁니다. 기존 상태줄은 덮어쓰지 않습니다.
 2. Codex는 최근 로컬 기록을 읽습니다. 마지막 사용 계정과 기록 시각을 확인하세요.
-3. Antigravity는 agy 설치 후 로그인하세요. **+ 계정 추가**에서 원하는 서비스를 선택하고 별명을 입력하세요.
+3. 각 Gemini 항목의 Antigravity / Gemini App 선택은 개별 저장됩니다. Gemini App은 연결을 누르고 해당 Google 계정 하나로 로그인한 후 사용량 확인을 누르세요. 앱과 Antigravity는 별도 인증이며 계정 일치 여부는 직접 확인해 주세요.
+
+   Antigravity는 agy 설치 후 로그인하세요. **+ 계정 추가**에서 원하는 서비스를 선택하고 별명을 입력하세요.
 4. 추가 Claude Code·Codex 계정은 실행 버튼으로 별도 환경을 열고 로그인한 뒤 사용하세요. Higgsfield는 공식 CLI를 설치하고 로그인 후 새로고침하세요. 워크스페이스가 하나면 자동으로 표시됩니다. 기타 AI는 잔여량·갱신일을 직접 메모합니다.
 5. 연필로 이름을 바꾸거나 목록에서 숨길 수 있습니다. 숨겨도 로그인 정보는 유지됩니다. **숨김 복원**은 모든 숨긴 계정을 다시 표시합니다.
 
@@ -61,3 +64,5 @@ When an extra profile needs a missing command, **CLI 설치** downloads its pinn
 For Antigravity profiles, the app restricts the child process with macOS sandbox-exec to prevent launching /usr/bin/security from a separate HOME. This relies on agy's file storage fallback. Existing Keychain-only profiles may require a new login. If sandbox-exec is unavailable, do not run an unrestricted fallback. The local last-check.json records time and success/auth state only. Protect the entire QuotaPeek directory, including profile files containing local credentials.
 
 추가 계정에 도구가 없으면 **CLI 설치**를 누르세요. 검증된 도구는 앱 전용 폴더에만 설치됩니다. 설치 후 로그인은 별도입니다. Gemini는 각 계정의 로컬 인증 파일을 사용하며 Mac의 키체인 설정은 변경하지 않습니다.
+
+Gemini App reads the default account in each isolated WebKit store using the usage page query described in [CodexBar’s integration notes](https://github.com/steipete/CodexBar/blob/main/docs/gemini.md). The web query is unofficial. Switching tabs or hiding a profile does not log out. To sign out, open the profile’s Google page and sign out there.

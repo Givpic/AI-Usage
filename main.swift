@@ -66,7 +66,7 @@ class Reader: ObservableObject {
       if choice.rawValue == NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + 3,
         let id = existing
       {
-        read(id, "login")
+        if profiles.usesWeb(id) { connectWeb(id) } else { read(id, "login") }
       } else if choice == .alertThirdButtonReturn, let id = existing {
         profiles.hide(id)
         ids = profiles.visible
@@ -89,7 +89,44 @@ class Reader: ObservableObject {
   @Published var data = [Int: Report]()
   @Published var installing = Set<Int>()
   @Published var busy = Set<Int>()
-  func refresh() { for i in [0, 1] + ids { read(i) } }
+  @Published var webData = [Int: Report]()
+  @Published var webBusy = Set<Int>()
+  private var webClients = [Int: GeminiWeb]()
+  @MainActor func client(_ i: Int) -> GeminiWeb {
+    if let web = webClients[i] { return web }
+    let web = GeminiWeb(store: profiles.webStore(i))
+    webClients[i] = web
+    return web
+  }
+  @MainActor func connectWeb(_ i: Int) {
+    (NSApp.delegate as? Delegate)?.menu.cancelTracking()
+    DispatchQueue.main.async { [self] in
+      client(i).show(profiles.title(i)) { [weak self] in
+        guard let self else { return }
+        self.profiles.defaults.set(true, forKey: "webEnabled.\(i)")
+        self.webData[i] = nil
+        self.readWeb(i)
+      }
+    }
+  }
+  @MainActor func readWeb(_ i: Int) {
+    guard profiles.defaults.bool(forKey: "webEnabled.\(i)"), !webBusy.contains(i) else { return }
+    webBusy.insert(i)
+    client(i).read { [weak self] result in
+      self?.webData[i] = result
+      self?.webBusy.remove(i)
+    }
+  }
+  @MainActor func select(_ i: Int, web: Bool) {
+    objectWillChange.send()
+    profiles.selectWeb(web, i)
+    if web { readWeb(i) } else { read(i) }
+  }
+  func refresh() {
+    for i in [0, 1] + ids {
+      if profiles.usesWeb(i) { DispatchQueue.main.async { self.readWeb(i) } } else { read(i) }
+    }
+  }
   func read(_ i: Int, _ action: String? = nil) {
     guard !busy.contains(i) else { return }
     let service = profiles.service(i)
@@ -165,7 +202,12 @@ struct Panel: View {
         TimelineView(.periodic(from: .now, by: 30)) { time in
           VStack(spacing: 12) {
             ForEach(reader.displayed, id: \.self) { i in
-              let d = reader.data[i] ?? Report(msg: "조회 중")
+              let web = reader.profiles.usesWeb(i)
+              let d =
+                web
+                ? (reader.webData[i]
+                  ?? Report(msg: reader.webBusy.contains(i) ? "조회 중" : "이 계정의 Gemini App을 연결하세요"))
+                : (reader.data[i] ?? Report(msg: "조회 중"))
               Divider()
               VStack(spacing: 7) {
                 HStack {
@@ -187,12 +229,16 @@ struct Panel: View {
                     Text(i == 0 ? "Claude Code" : "Codex").font(.headline)
                   }
                   Spacer()
-                  if reader.busy.contains(i) {
+                  if web ? reader.webBusy.contains(i) : reader.busy.contains(i) {
                     Text(reader.installing.contains(i) ? "설치 중" : "조회 중").font(.caption)
                   } else if let at = d.at {
                     Text(fmt(at) + " 기록").font(.caption).foregroundStyle(.secondary).fixedSize()
                   }
-                  if d.install == true {
+                  if web {
+                    Button(d.rows == nil ? "연결" : "웹 열기") { reader.connectWeb(i) }.controlSize(
+                      .small
+                    ).disabled(reader.webBusy.contains(i))
+                  } else if d.install == true {
                     Button("CLI 설치") { reader.read(i, "install") }.controlSize(.small).disabled(
                       reader.busy.contains(i)
                     ).help("공식 배포본을 검증한 뒤 AI Usage 전용 폴더에 설치합니다")
@@ -208,6 +254,16 @@ struct Panel: View {
                       }
                     }.controlSize(.small).disabled(reader.busy.contains(i))
                   }
+                }
+                if reader.profiles.service(i) == .gemini {
+                  Picker(
+                    "사용량",
+                    selection: Binding(
+                      get: { reader.profiles.usesWeb(i) }, set: { reader.select(i, web: $0) })
+                  ) {
+                    Text("Antigravity").tag(false)
+                    Text("Gemini App").tag(true)
+                  }.pickerStyle(.segmented).labelsHidden().controlSize(.small)
                 }
                 if i == 0 && confirm {
                   VStack(alignment: .leading) {
