@@ -24,7 +24,7 @@ Quit any running copy, then drag **AI Usage.app** into Applications and launch i
 
 | Source | Setup | Limitations |
 |---|---|---|
-| Claude Code | Choose 연결 and confirm 백업 후 연결. Restart the terminal client and start a conversation. | Default profile. Adds a status line only if none is configured. A local settings backup is kept. |
+| Claude Code | Sign in to Claude Code CLI. The primary profile runs the built-in /usage command in safe mode from an existing trusted folder. | Requires a compatible English CLI screen and an already trusted local project. No trust prompts are accepted. Optional status line fallback. A local settings backup is kept. |
 | Codex | Use Codex with local session logging enabled. | Reads recent quota events from ~/.codex/sessions. The latest event can belong to a previous account. |
 | Gemini App (experimental) | Select Gemini App on the appropriate row, click 연결, sign into one Google account in its dedicated WebKit window and press 사용량 확인. | Each row has a separate persistent site data store. Check the default Google account yourself. Google may restrict embedded sign-in or change the [usage page](https://gemini.google.com/usage). |
 | Antigravity Gemini | Install [agy](https://antigravity.google/docs/cli/commands/usage/) with usage support, then select 로그인 for each profile. | Runs agy login and agy usage --json in separate HOME directories. Requires Google sign-in per profile. The report does not verify account identity. |
@@ -33,7 +33,7 @@ Quit any running copy, then drag **AI Usage.app** into Applications and launch i
 
 Click **+ 계정 추가**, choose the provider, and add a label. For Gemini and Higgsfield use **로그인**, then refresh. For extra Claude Code and Codex profiles use **실행** to start a terminal session with an isolated configuration directory. Sign in and use that session to produce readings. Check the signed-in account before use. CLI versions may share system credentials. These profiles do not automatically import other existing sessions. Click the pencil to name or hide a profile. **숨김 복원** restores all hidden profiles. Scroll the account list with a mouse wheel or trackpad. The header and controls stay in place. Labels belong to local profiles, so check them after switching Google accounts.
 
-The app checks every five minutes. Claude and Codex readings only change when the clients write new data. Times are local. Missing or expired readings are not estimates. CLI output and quota formats can change.
+The app checks every five minutes. The primary Claude reading uses a short-lived terminal process every five minutes. It requires no conversation. 이전 기록 indicates an older reading after a failed lookup. Extra Claude profiles and Codex still depend on client activity. Times are local. Missing or expired readings are not estimates. CLI output and quota formats can change.
 
 ## Privacy and removal
 
@@ -45,7 +45,7 @@ The app checks every five minutes. Claude and Codex readings only change when th
 
 Apple Silicon Mac에서 위 명령으로 앱을 만든 뒤 응용 프로그램 폴더로 옮겨 실행하세요. 메뉴 막대의 계기판을 누르면 5시간·주간 **잔여량**과 초기화 시각이 보입니다.
 
-1. Claude Code는 연결을 누르고 백업 후 연결을 선택하세요. 터미널에서 Claude Code를 다시 시작하고 대화하면 기록이 생깁니다. 기존 상태줄은 덮어쓰지 않습니다.
+1. 기본 Claude 계정은 로그인된 Claude Code의 /usage 화면을 5분마다 조회합니다. 이미 신뢰한 로컬 작업 폴더와 영어 화면이 필요합니다. 실패하면 이전 기록을 표시합니다. 상태줄 연결은 선택 사항입니다. 기존 상태줄은 덮어쓰지 않습니다.
 2. Codex는 최근 로컬 기록을 읽습니다. 마지막 사용 계정과 기록 시각을 확인하세요.
 3. 각 Gemini 항목의 Antigravity / Gemini App 선택은 개별 저장됩니다. Gemini App은 연결을 누르고 해당 Google 계정 하나로 로그인한 후 사용량 확인을 누르세요. 앱과 Antigravity는 별도 인증이며 계정 일치 여부는 직접 확인해 주세요.
 

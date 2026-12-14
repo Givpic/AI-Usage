@@ -9,6 +9,7 @@ struct Report: Decodable {
   var rows: [Limit]?
   var at: Double?
   var msg: String?
+  var source: String?
   var connect: Bool?
   var auth: String?
   var install: Bool?
@@ -232,7 +233,7 @@ struct Panel: View {
                   if web ? reader.webBusy.contains(i) : reader.busy.contains(i) {
                     Text(reader.installing.contains(i) ? "설치 중" : "조회 중").font(.caption)
                   } else if let at = d.at {
-                    Text(fmt(at) + " 기록").font(.caption).foregroundStyle(.secondary).fixedSize()
+                    Text(fmt(at) + (d.source == "cached" ? " 이전 기록" : " 기록")).font(.caption).foregroundStyle(.secondary).fixedSize()
                   }
                   if web {
                     Button(d.rows == nil ? "연결" : "웹 열기") { reader.connectWeb(i) }.controlSize(
@@ -372,7 +373,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     menu.items.first?.view?.setFrameSize(NSSize(width: 410, height: menuHeight))
   }
   func menuWillOpen(_ menu: NSMenu) {
-    reader.read(0)
+    if Date().timeIntervalSince1970 - (reader.data[0]?.at ?? 0) > 60 { reader.read(0) }
     reader.read(1)
   }
 }

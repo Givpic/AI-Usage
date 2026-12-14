@@ -127,6 +127,36 @@ def agy(i,login=False):
     if result.returncode:return auth_error(result)
     return parse(json.loads(result.stdout))
 def claude():
+    live = base / "claude-usage.json"
+    try:
+        managed_path = managed("claude")
+        import claude_usage
+        binary = next(p for p in [home/".local/bin/claude", Path("/opt/homebrew/bin/claude"),
+                                   Path("/usr/local/bin/claude"), managed_path] if p.is_file())
+        result = claude_usage.query(home, binary)
+        if result:
+            try:
+                base.mkdir(mode=0o700, parents=True, exist_ok=True)
+                save(live, json.dumps(result))
+            except OSError:
+                pass
+            return result
+    except Exception:
+        pass
+    previous = []
+    for file in (live, cache):
+        try:
+            record = json.loads(file.read_text())
+            if any(r.get("pct") is not None and (r.get("reset") or 0)>time.time()
+                   for r in record.get("rows", [])):
+                previous.append(record)
+        except (OSError, ValueError):
+            continue
+    if previous:
+        return dict(max(previous,key=lambda r:r["at"]),source="cached")
+    return claude_setup_status()
+
+def claude_setup_status():
     config=json.loads(settings.read_text()) if settings.exists() else {}
     line=config.get('statusLine') or {}
     script=base/'capture.py'
@@ -135,10 +165,7 @@ def claude():
         if line and line.get('command')!=expected:
             return dict(msg='다른 상태줄 사용 중 · 기존 설정 유지')
         return dict(msg='Claude Code 상태줄을 연결하세요',connect=True)
-    if cache.exists():
-        report=json.loads(cache.read_text())
-        if any(row.get('pct') is not None for row in report.get('rows',[])):return report
-    return dict(msg='설정 완료 · 터미널에서 Claude Code를 다시 열고 대화하면 표시됩니다.')
+    return dict(msg='Claude 실시간 조회 실패 · Claude Code 로그인과 /usage를 확인하세요.')
 
 def profile_action(mode):
     match=re.fullmatch(r'(login)?([1-9][0-9]*)',mode)
