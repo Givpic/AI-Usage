@@ -2,9 +2,21 @@
 
 # AI Usage
 
+[![Download for Mac](https://img.shields.io/badge/Download_for_Mac-Apple_Silicon-222222?style=for-the-badge&logo=apple)](https://github.com/Givpic/AI-Usage/releases/latest/download/AI-Usage.dmg)
+
+**[최신 DMG 다운로드](https://github.com/Givpic/AI-Usage/releases/latest/download/AI-Usage.dmg)** · Apple Silicon (M 시리즈) · macOS 14 이상
+
+기존 앱을 종료하고 DMG를 열어 **AI Usage**를 **Applications** 폴더로 드래그하세요. 실행 후 메뉴 막대의 계기판을 누르세요. 사용량 조회에 필요한 Apple 명령줄 도구가 없다면 터미널에서 `xcode-select --install`을 실행하세요. Apple 공증을 받지 않아 macOS에서 실행이 차단될 수 있습니다.
+
+Open the DMG and drag AI Usage into Applications. Quit the previous copy before updating. Requires Apple Command Line Tools for Python 3. Ad hoc signed and not notarized.
+
 Check Claude Code, Codex, Antigravity Gemini and Higgsfield profiles from one macOS menu bar icon. See the percentage **remaining** for each five-hour and weekly window, along with the reset time and the age of the reading. The current interface is in Korean.
 
 [한국어 사용법](#한국어-사용법) · [Report a problem](https://github.com/Givpic/AI-Usage/issues)
+
+## Releases
+
+GitHub Actions runs tests, builds and verifies the DMG, and publishes a new build on pushes to main except documentation-only changes. The download link always points to the latest release. Installed copies require manual replacement. Run `zsh dmg.sh` to package locally.
 
 ## Build on your Mac
 

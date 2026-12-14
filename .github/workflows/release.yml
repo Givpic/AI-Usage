@@ -1,0 +1,41 @@
+name: Publish macOS DMG
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'LICENSE', '.gitignore']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test
+        run: |
+          zsh test.sh
+          node tests/web.mjs
+      - name: Build and verify mounted disk image
+        run: zsh dmg.sh
+      - name: Publish verified DMG
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat build/version.txt)
+          tag="v$version-build.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          gh release create "$tag" build/AI-Usage.dmg build/AI-Usage.dmg.sha256 \
+            --target "$GITHUB_SHA" --latest \
+            --title "AI Usage $version (build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT)" \
+            --notes "Apple Silicon · macOS 14+ · Apple Command Line Tools required. Ad hoc signed, not notarized.
+
+          AI-Usage.dmg를 열고 AI Usage를 응용 프로그램 폴더로 드래그하세요. 업데이트 전에는 실행 중인 앱을 종료하세요. Apple 공증을 받지 않아 macOS에서 실행이 차단될 수 있습니다."
